@@ -83,7 +83,7 @@ main(){
   [ "$("$AGENTBBS_BIN" --version)" = 0.2.1 ] || die "agentbbs check failed"
 
   say "4/5 This machine's identity"
-  mkdir -p "$R/control/init-sandbox-home"
+  mkdir -p "$R/control/init-sandbox-home" "$R/project"
   CLAUDE="$(command -v claude || echo "$HOME/.local/bin/claude")"; printf %s "$CLAUDE" > "$R/claude-bin"
   LABEL=$( (scutil --get LocalHostName 2>/dev/null || hostname -s 2>/dev/null || cat /etc/hostname) | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | cut -c1-30); LABEL="${MESH_LABEL:-$LABEL}"
   cat > "$R/project/.mcp.json" <<X

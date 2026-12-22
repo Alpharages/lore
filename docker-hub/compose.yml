@@ -1,7 +1,9 @@
 name: ruflo-hub
 services:
   hub:
-    build: .
+    build:
+      context: ..
+      dockerfile: docker-hub/Dockerfile
     image: ruflo-hub:1
     init: true
     restart: unless-stopped
