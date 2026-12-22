@@ -5,7 +5,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && printf '#!/bin/bash\nexec /data/mesh "$@"\n' > /usr/local/bin/mesh && chmod 755 /usr/local/bin/mesh
 USER node
 WORKDIR /opt/app
-COPY --chown=node:node install.sh bundle.tgz entrypoint.sh ./
+COPY --chown=node:node mesh/install.sh docker-hub/entrypoint.sh ./
+COPY --chown=node:node mesh/bundle /tmp/bundle
+RUN tar -czf bundle.tgz -C /tmp/bundle .
 
 # Install once (includes the small search model). The identity made here stays behind in this stage.
 FROM base AS build

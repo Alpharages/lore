@@ -15,4 +15,3 @@ __FILES__
 H
 tar --no-xattrs -czf - install.sh bundle.tgz | base64; } > ruflo-hub-setup.sh
 echo "ruflo-hub-setup.sh $(wc -c < ruflo-hub-setup.sh) bytes  sha256 $(shasum -a 256 ruflo-hub-setup.sh | cut -c1-64)"
-cp install.sh bundle.tgz ../docker-hub/ # the Docker hub is built from the same two files

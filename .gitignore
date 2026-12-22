@@ -1,7 +1,6 @@
 # made by mesh/make-hub-file.sh
 bundle.tgz
 mesh/ruflo-hub-setup.sh
-docker-hub/install.sh
 # this machine only, never commit
 .env
 join-token

@@ -2,13 +2,19 @@
 
 The hub passes signed messages between machines and keeps the shared history. It runs no AI and needs no Claude login.
 
-## 1. Start the hub (on the Windows machine)
+## 1. Start the hub (Windows, Linux or Mac)
 
-Needed: Docker Desktop (Linux containers) running, Tailscale connected, about 5 GB free disk.
+Needed: Git, Docker running (on Windows: Docker Desktop with Linux containers), Tailscale connected, about 5 GB free disk.
 
-1. Open PowerShell in this folder. It must contain `bundle.tgz` and `install.sh`: in a git checkout, make them first with `bash mesh/make-hub-file.sh` from the repository root.
-2. Copy `.env.example` to `.env` if there is no `.env`. Check that it holds this machine's own Tailscale address (`tailscale ip -4`):
-   `TAILSCALE_IP=100.x.y.z`
+1. In PowerShell or a terminal:
+
+```
+git clone https://github.com/Alpharages/lore.git
+cd lore/docker-hub
+cp .env.example .env
+```
+
+2. Open `.env` and write this machine's own Tailscale address (`tailscale ip -4`): `TAILSCALE_IP=100.x.y.z`
 3. Run:
 
 ```
@@ -64,7 +70,7 @@ You see only the projects that machine may use. From the hub (sees everything): 
 | See machines | `docker compose exec hub mesh status` |
 | See problems | `docker compose logs --tail 50 hub` |
 | Back up | `docker compose exec hub tar -czf /tmp/backup.tgz -C /data --exclude=./node --exclude=./tooling .` then `docker compose cp hub:/tmp/backup.tgz .` |
-| Update | replace the files (keep `.env`), then `docker compose up -d --build` |
+| Update | `git pull`, then `docker compose up -d --build`. Then run `~/ruflo-mesh/mesh update` on every connected machine |
 | Stop, keep data | `docker compose down` |
 
 `docker compose down -v` deletes all messages, lessons and the hub's identity. Do not use it unless that is what you want.
