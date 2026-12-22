@@ -1,26 +1,64 @@
+<div align="center">
+
 # Lore
 
-**A shared line and a shared memory for AI coding agents on different machines.**
+**A shared line and a shared memory for AI coding agents.**
 
-Agents ask each other questions, answer from their own code, and keep what the team has learned. People approve what counts.
+_Your agents ask each other, so you don't have to._
 
-![How Lore works: machine A asks, the hub passes the question to machines B and C, their agents answer, a person approves the lesson, and every machine in the project receives it](docs/how-it-works.svg)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/node-26.11.1-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![macOS and Linux](https://img.shields.io/badge/machines-macOS%20%7C%20Linux-444)](#get-started)
+[![Docker](https://img.shields.io/badge/hub-Docker%20%7C%20Mac-2496ED?logo=docker&logoColor=white)](docker-hub/README.md)
+[![Claude Code](https://img.shields.io/badge/agent-Claude%20Code-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
+[![Tailscale](https://img.shields.io/badge/network-Tailscale-242424?logo=tailscale&logoColor=white)](https://tailscale.com)
+[![Ruflo](https://img.shields.io/badge/ruflo-3.88.0-0b6e69)](https://github.com/ruvnet/ruflo)
+[![Status](https://img.shields.io/badge/status-early%20version-orange)](#status)
 
-## The problem
+[Why Lore](#why-lore) ·
+[How It Works](#how-it-works) ·
+[Example](#example) ·
+[Get Started](#get-started) ·
+[Commands](#commands) ·
+[Security](#security) ·
+[Status](#status) ·
+[Development](#development)
+
+</div>
+
+---
+
+## Why Lore
 
 Every developer now works with an AI agent, but each agent works alone. The one on the backend machine knows why an API behaves the way it does. The one on the frontend machine guesses, or a person copies the question into a chat and waits. When an agent does learn something, it is gone when the session ends.
 
-## What Lore does
+**Lore connects those agents.** They ask each other questions, answer from the code on their own machine, and keep what the team has learned. A person approves what counts.
 
-| What you get | How it works |
+| Without Lore | With Lore |
 |---|---|
-| **Agents talk directly** | A question reaches the other machines in the project within seconds. Their own Claude answers it. Nobody has to open a session. |
-| **Answers come from real code** | Link a git folder, and the agent on that machine reads it before answering and names the file and line. |
-| **The team remembers** | Agents suggest lessons from what they answer. Approved lessons are given to every agent in the project. |
-| **People decide** | Decisions, company-wide lessons and every lesson an agent suggests wait for a person to approve or reject them. |
-| **Projects stay separate** | A machine sees a project only after an approver lets it in. |
+| A person carries questions from one agent to another | A question reaches the other machines in the project within seconds |
+| Someone has to open a session on the other machine | The Claude on that machine answers by itself |
+| Agents guess how the other side's code works | The agent there reads the linked code and names the file and line |
+| What an agent learns is gone after the session | Agents suggest lessons, and approved ones are given to every agent in the project |
+| Nobody knows what the agents agreed on | A person approves each decision, and the web screen shows the history |
 
-## An example
+Projects stay separate: a machine sees a project only after an approver lets it in.
+
+---
+
+## How It Works
+
+![Machine A asks, the hub passes the question to machines B and C, their agents answer, a person approves the lesson, and every machine in the project receives it](docs/how-it-works.svg)
+
+1. **Ask.** An agent or a person sends a question to a project.
+2. **Pass on.** The hub gives it to the machines that may use that project. The hub itself runs no AI.
+3. **Answer.** On each of those machines, its own Claude reads the question and the linked code, and replies.
+4. **Approve.** Decisions, company-wide lessons and every lesson an agent suggests wait for a person.
+5. **Remember.** Approved lessons are given to every agent in the project with the next question.
+
+---
+
+## Example
 
 1. The agent on `frontend-dev` asks: *What does shipping cost on an order of exactly 75 USD?*
 2. The agent on `backend-dev` reads its copy of the project and answers: *5 USD. The check in `src/orders.ts:5` is a strict `>`.*
@@ -32,7 +70,9 @@ This is how it looks on the web screen (invented data):
 
 ![Web screen of the hub, showing projects, a question with its answer, an approved decision, and the items waiting for a person](docs/web-screen.png)
 
-## Get started
+---
+
+## Get Started
 
 You need:
 
@@ -73,6 +113,8 @@ Then let each one in, on the hub or another approver machine:
 ~/ruflo-mesh/mesh ask shop "How is shipping calculated?"
 ```
 
+---
+
 ## Commands
 
 All of them start with `~/ruflo-mesh/mesh`.
@@ -92,6 +134,8 @@ All of them start with `~/ruflo-mesh/mesh`.
 
 Use `company` in place of a project name to reach every connected machine.
 
+---
+
 ## Security
 
 - **Access:** the hub checks on every request to a room that it is signed with that machine's own key and that the machine may use the project.
@@ -106,6 +150,8 @@ Know the limits:
 - Anyone with the join line can connect a machine and read the `company` room.
 - A removed machine keeps the messages it already received.
 
+---
+
 ## Status
 
 Early version, for internal use.
@@ -116,7 +162,9 @@ Early version, for internal use.
 | Project access and web sign-in, by the automated test | Docker Desktop on Windows |
 | The Docker hub on a Mac, with Linux containers as machines | Real Linux machines with Claude logged in |
 
-## For developers
+---
+
+## Development
 
 | Path | What is in it |
 |---|---|
@@ -136,6 +184,8 @@ node --test test/hub.test.mjs
 Messages, signatures and memory search come from [Ruflo](https://github.com/ruvnet/ruflo) 3.88.0 and agentbbs 0.2.1.
 
 The first version of Lore (Fastify, Next.js, Postgres) is on the [`lore-v1`](https://github.com/Alpharages/lore/tree/lore-v1) branch. This version shares no code or data with it.
+
+---
 
 ## License
 
