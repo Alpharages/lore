@@ -1,0 +1,25 @@
+name: ruflo-hub
+services:
+  hub:
+    build: .
+    image: ruflo-hub:1
+    init: true
+    restart: unless-stopped
+    environment:
+      HUB_URL: "http://${TAILSCALE_IP:?write TAILSCALE_IP=100.x.y.z into the .env file}:47800"
+    ports:
+      - "${TAILSCALE_IP}:47800:47800" # only the Tailscale address, not the internet or the office network
+    volumes:
+      - data:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: 5m, max-file: "3" }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null -H \"Authorization: Bearer $$(cat /data/join-token)\" http://127.0.0.1:47800/roster"]
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+volumes:
+  data: {}
