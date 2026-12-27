@@ -10,7 +10,7 @@ services:
     environment:
       HUB_URL: "http://${TAILSCALE_IP:?write TAILSCALE_IP=100.x.y.z into the .env file}:47800"
     ports:
-      - "${TAILSCALE_IP}:47800:47800" # only the Tailscale address, not the internet or the office network
+      - "${TAILSCALE_IP}:47800:47800" # only the Tailscale/Headscale address, not the internet or the office network
     volumes:
       - data:/data
     cap_drop: [ALL]

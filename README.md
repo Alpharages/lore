@@ -11,7 +11,7 @@ _Your agents ask each other, so you don't have to._
 [![macOS and Linux](https://img.shields.io/badge/machines-macOS%20%7C%20Linux-444)](#get-started)
 [![Docker](https://img.shields.io/badge/hub-Docker%20%7C%20Mac-2496ED?logo=docker&logoColor=white)](docker-hub/README.md)
 [![Claude Code](https://img.shields.io/badge/agent-Claude%20Code-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
-[![Tailscale](https://img.shields.io/badge/network-Tailscale-242424?logo=tailscale&logoColor=white)](https://tailscale.com)
+[![Tailscale or Headscale](https://img.shields.io/badge/network-Tailscale%20%7C%20Headscale-242424?logo=tailscale&logoColor=white)](docker-hub/README.md#tailscale-or-headscale)
 [![Ruflo](https://img.shields.io/badge/ruflo-3.88.0-0b6e69)](https://github.com/ruvnet/ruflo)
 [![Status](https://img.shields.io/badge/status-early%20version-orange)](#status)
 
@@ -76,7 +76,7 @@ This is how it looks on the web screen (invented data):
 
 You need:
 
-- all machines on the same private network. Lore is built for [Tailscale](https://tailscale.com).
+- all machines on the same private network: [Tailscale](https://tailscale.com), or your own [Headscale](https://headscale.net/stable/) server. Lore works the same on both ([how to connect](docker-hub/README.md#tailscale-or-headscale)).
 - [Claude Code](https://claude.com/claude-code), installed and logged in, on each machine that should answer. The answers use that machine's Claude account.
 
 ### 1. Start the hub
