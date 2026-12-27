@@ -3,11 +3,11 @@
 set -euo pipefail; cd "$(dirname "$0")"; tar --no-xattrs -czf bundle.tgz -C bundle .
 { cat <<'H'
 #!/bin/bash
-# Ruflo hub setup. On the Mac that will be the hub, with Tailscale connected:   bash ruflo-hub-setup.sh
+# Ruflo hub setup. On the Mac that will be the hub, with Tailscale (or Headscale) connected:   bash ruflo-hub-setup.sh
 # No sudo. Everything goes to ~/ruflo-mesh. Safe to run again (also to update): token, identity and messages are kept.
 set -euo pipefail
 [ "$(uname)" = Darwin ] || { echo "FAILED: macOS only"; exit 1; }
-[ -n "${HUB_IP:-$( (tailscale ip -4 || /Applications/Tailscale.app/Contents/MacOS/Tailscale ip -4) 2>/dev/null | head -1)}" ] || { echo "FAILED: connect Tailscale on this Mac first, then run this again"; exit 1; }
+[ -n "${HUB_IP:-$( (tailscale ip -4 || /Applications/Tailscale.app/Contents/MacOS/Tailscale ip -4) 2>/dev/null | head -1)}" ] || { echo "FAILED: connect Tailscale or Headscale on this Mac first, then run this again"; exit 1; }
 R="${RUFLO_MESH_DIR:-$HOME/ruflo-mesh}"; umask 077; mkdir -p "$R"
 sed '1,/^__FILES__$/d' "$0" | base64 -D | tar -xzf - -C "$R"
 exec bash "$R/install.sh" server

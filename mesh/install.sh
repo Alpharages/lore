@@ -62,13 +62,13 @@ main(){
   say "2/5 Files"
   if [ "${1:-}" = server ]; then
     IP="${HUB_IP:-$( (tailscale ip -4 || /Applications/Tailscale.app/Contents/MacOS/Tailscale ip -4) 2>/dev/null | head -1)}"
-    [ -n "$IP" ] || die "Tailscale is not connected on this machine"
+    [ -n "$IP" ] || die "Tailscale is not connected on this machine (for Headscale: tailscale up --login-server <your server>)"
     HUB="http://$IP:47800"; [ -s "$R/join-token" ] || openssl rand -hex 16 > "$R/join-token"; TOKEN=$(cat "$R/join-token")
     [ "$SRC" = "$R" ] || cp "$SRC/install.sh" "$SRC/bundle.tgz" "$R/"
     tar -xzf "$R/bundle.tgz" -C "$R"
   else
     case "$HUB" in http*) ;; *) die "use the one-line command from the server, or: install.sh server";; esac
-    curl -fsS -m 60 -H "Authorization: Bearer $TOKEN" "$HUB/bundle.tgz" -o "$R/b.tgz" || die "server $HUB not reachable. Is Tailscale connected here, and is the server machine awake?"
+    curl -fsS -m 60 -H "Authorization: Bearer $TOKEN" "$HUB/bundle.tgz" -o "$R/b.tgz" || die "server $HUB not reachable. Is this machine on the same Tailscale or Headscale network, and is the server machine awake?"
     tar -xzf "$R/b.tgz" -C "$R"; rm "$R/b.tgz"; printf '%s\n' "$TOKEN" > "$R/join-token"
   fi
   echo ok
