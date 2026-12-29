@@ -82,7 +82,9 @@ main(){
     [ -n "$IP" ] || die "Tailscale is not connected on this machine (for Headscale: tailscale up --login-server <your server>)"
     HUB="http://$IP:47800"; [ -s "$R/join-token" ] || openssl rand -hex 16 > "$R/join-token"; TOKEN=$(cat "$R/join-token")
   else
-    curl -fsS -m 20 -H "Authorization: Bearer $TOKEN" "$HUB/roster" -o /dev/null || die "server $HUB not reachable. Is this machine on the same Tailscale or Headscale network, and is the server machine awake?"
+    C=$(curl -sS -m 20 -H "Authorization: Bearer $TOKEN" -o /dev/null -w '%{http_code}' "$HUB/roster") || die "server $HUB not reachable. Is this machine on the same Tailscale or Headscale network, and is the server machine awake?"
+    case "$C" in 200) ;; 401) grep -qsF "\"$HUB\"" "$R/mesh.json" || die "this join line is no longer valid. Get the current one: 'mesh join-line' on the hub";; # a machine that already joined this hub does not need it
+      *) die "$HUB answered $C: this is not a working Lore hub. Nothing changed";; esac
     printf '%s\n' "$TOKEN" > "$R/join-token"
   fi
   V=$(cat "$SRC/version" 2>/dev/null || git -C "$SRC" rev-parse HEAD 2>/dev/null) || die "cannot tell which version this is: install from a git clone"

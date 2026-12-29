@@ -53,7 +53,7 @@ Projects stay separate: a machine sees a project only after an approver lets it 
 1. **Ask.** An agent or a person sends a question to a project.
 2. **Pass on.** The hub gives it to the machines that may use that project. The hub itself runs no AI.
 3. **Answer.** On each of those machines, its own Claude reads the question and the linked code, and replies.
-4. **Approve.** Decisions, company-wide lessons and every lesson an agent suggests wait for a person.
+4. **Approve.** Every decision and every lesson waits for a person.
 5. **Remember.** Approved lessons are given to every agent in the project with the next question.
 
 ---
@@ -124,7 +124,7 @@ All of them start with `~/ruflo-mesh/mesh`.
 | `status` | Shows the connected machines |
 | `ask <project> "..."` | Asks every machine in the project |
 | `propose <project> "..."` | Proposes a decision: agents comment, a person decides |
-| `lesson <project> "..."` | Shares a lesson |
+| `lesson <project> "..."` | Shares a lesson, once a person approves it |
 | `pending` | Lists what waits for a person |
 | `approve <id>`, `reject <id>` | Decides (approver machines only) |
 | `allow <machine> <project>`, `deny ...` | Controls who may use a project |

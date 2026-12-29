@@ -3,6 +3,7 @@ mesh/ruflo-hub-setup.sh
 # this machine only, never commit
 .env
 join-token
+approver-key.json
 node-identity.json
 *.jsonl
 hub-state/
