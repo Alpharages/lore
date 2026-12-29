@@ -16,20 +16,30 @@
 # mesh log                                 last messages
 # mesh mcp                                 Ruflo MCP server with this shared memory (for: claude mcp add ruflo-team -- ~/ruflo-mesh/mesh mcp)
 # mesh join-line                           server only: the line that connects another machine
-# mesh update                              get the newest version from the server
+# mesh update <commit>                     install that version from GitHub (merged commits only; no commit = show this version)
 # mesh uninstall                           stop services (files stay)
 R="$(cd "$(dirname "$0")" && pwd)"; export PATH="$R/node/bin:$PATH" AGENTBBS_BIN="$R/tooling/node_modules/.bin/agentbbs" RUFLO_FUNNEL=0 MESH_PWD="$PWD"; cd "$R/project" || exit 1
+REPO=https://github.com/Alpharages/lore; [ -n "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "/run/user/$(id -u)" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 case "${1:-status}" in
 mcp) exec "$R/tooling/node_modules/.bin/ruflo" mcp start;;
-update) curl -fsSL "$(node -p "JSON.parse(require('fs').readFileSync('$R/mesh.json','utf8')).hub")/i/$(cat "$R/join-token")" | RUFLO_MESH_DIR="$R" bash;;
+update) # code comes from GitHub at a commit a person chose, never from the hub
+  if ! [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]]; then echo "this machine runs $(cat "$R/version" 2>/dev/null || echo unknown)"; echo "to change it: mesh update <full commit id>   from $REPO/commits/main"; [ -z "${2:-}" ]; exit; fi
+  [ -d "$R/src/.git" ] || git clone -q "$REPO.git" "$R/src" || exit 1
+  git -C "$R/src" fetch -q origin || exit 1
+  git -C "$R/src" merge-base --is-ancestor "$2" origin/main 2>/dev/null || { echo "FAILED: $2 is not a merged commit of $REPO. Nothing changed." >&2; exit 1; }
+  git -C "$R/src" checkout -qf --detach "$2" || exit 1
+  RUFLO_MESH_DIR="$R" exec bash "$R/src/mesh/install.sh" "$(node -p "JSON.parse(require('fs').readFileSync('$R/mesh.json','utf8')).hub")" "$(cat "$R/join-token")";;
 status|web|allow|deny|members|project|folder|ask|send|propose|lesson|lessons|pending|approve|reject|revoke|approver|recall|log) exec node "$R/control/cli.mjs" "$@";;
 join-line) [ -s "$R/server-node" ] || { echo "only the server has this line" >&2; exit 1; }
-  echo "curl -fsSL ${HUB_URL:-$(node -p "JSON.parse(require('fs').readFileSync('$R/mesh.json','utf8')).hub")}/i/$(cat "$R/join-token") | bash";;
+  V=$(cat "$R/version") || exit 1
+  echo "S=~/ruflo-mesh/src; { [ -d \$S/.git ] || git clone -q $REPO.git \$S; } && git -C \$S fetch -q origin && git -C \$S checkout -qf --detach $V && bash \$S/mesh/install.sh ${HUB_URL:-$(node -p "JSON.parse(require('fs').readFileSync('$R/mesh.json','utf8')).hub")} $(cat "$R/join-token")";;
+_start) # cron runs this every minute (machines without systemd): @reboot does not fire again when a container restarts
+  P=$(cat "$R/node.pid" 2>/dev/null || true); [ -n "$P" ] && grep -qa control/node.mjs "/proc/$P/cmdline" 2>/dev/null && exit 0; exec "$R/mesh" _restart;;
 _restart) # restart the background service, however it runs on this machine
   if [ "$(uname)" = Darwin ]; then exec launchctl kickstart -k "gui/$(id -u)/com.alpharages.ruflo-mesh.node"; fi
   if systemctl --user is-enabled ruflo-mesh-node >/dev/null 2>&1; then exec systemctl --user restart ruflo-mesh-node; fi
   P=$(cat "$R/node.pid" 2>/dev/null || true); if [ -n "$P" ] && grep -qa control/node.mjs "/proc/$P/cmdline" 2>/dev/null; then kill "$P"; fi
   if [ -z "${MESH_SUPERVISED:-}" ]; then export CLAUDE_BIN="$(cat "$R/claude-bin" 2>/dev/null)"; setsid nohup "$R/node/bin/node" "$R/control/node.mjs" >> "$R/node.log" 2>&1 < /dev/null & echo $! > "$R/node.pid"; fi;;
-uninstall) if [ "$(uname)" = Linux ]; then systemctl --user disable --now ruflo-mesh-node 2>/dev/null; MESH_SUPERVISED=1 "$R/mesh" _restart; echo "service stopped; files are still in $R"; exit 0; fi
+uninstall) if [ "$(uname)" = Linux ]; then if crontab -l 2>/dev/null | grep -q '# ruflo-mesh$'; then crontab -l | grep -v '# ruflo-mesh$' | crontab -; fi; systemctl --user disable --now ruflo-mesh-node 2>/dev/null; MESH_SUPERVISED=1 "$R/mesh" _restart; echo "service stopped; files are still in $R"; exit 0; fi
   for l in node hub; do launchctl bootout "gui/$(id -u)/com.alpharages.ruflo-mesh.$l" 2>/dev/null; rm -f "$HOME/Library/LaunchAgents/com.alpharages.ruflo-mesh.$l.plist"; done; echo "services removed; files (identity, messages, lessons) are still in $R";;
 *) sed -n '2,22s/^# //p' "$R/mesh";; esac

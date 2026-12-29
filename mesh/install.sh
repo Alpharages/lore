@@ -1,14 +1,19 @@
 #!/bin/bash
 # Ruflo mesh installer (macOS and Linux, no sudo, everything in ~/ruflo-mesh). Safe to run again.
-#   other Macs:  curl -fsSL http://<server>:47800/i/<token> | bash
-#   server Mac:  bash install.sh server      (next to bundle.tgz)
+# Runs from a Git checkout at a fixed commit. The hub never sends code.
+#   other machines:  the line from `mesh join-line`, which ends in:  install.sh <hub url> <token>
+#   server Mac:      bash install.sh server
 set -euo pipefail
-HUB='__HUB__'; TOKEN='__TOKEN__'
 R="${RUFLO_MESH_DIR:-$HOME/ruflo-mesh}"; SRC="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" 2>/dev/null && pwd || true)"
 say(){ printf '\n== %s\n' "$*"; }; die(){ printf '\nFAILED: %s\n' "$*" >&2; exit 1; }
 command -v shasum >/dev/null || shasum(){ shift 2; sha256sum "$@"; }; OS=$(uname | tr 'A-Z' 'a-z')
 linux_service(){ # the node only; a Linux hub runs in Docker (docker-hub/)
-  local U=ruflo-mesh-node D=$HOME/.config/systemd/user
+  local U=ruflo-mesh-node D=$HOME/.config/systemd/user ME; ME=$(id -un)
+  if [ -d /run/systemd/system ]; then # linger starts this user's services at boot, and right now if nobody is logged in (sudo -iu)
+    loginctl enable-linger "$ME" 2>/dev/null || true; export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    for _ in 1 2 3 4 5; do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 1; done
+  fi
+  if command -v crontab >/dev/null; then { crontab -l 2>/dev/null || true; } | { grep -v '# ruflo-mesh$' || true; } > "$R/cron.tmp"; fi
   if systemctl --user show-environment >/dev/null 2>&1; then
     mkdir -p "$D"; cat > "$D/$U.service" <<X
 [Unit]
@@ -23,9 +28,17 @@ StandardError=append:$R/node.log
 [Install]
 WantedBy=default.target
 X
-    systemctl --user daemon-reload; systemctl --user enable "$U" 2>/dev/null; systemctl --user restart "$U"
-    loginctl enable-linger "$(id -un)" 2>/dev/null || echo "NOTE: it stops when you log out. To keep it running: sudo loginctl enable-linger $(id -un)"
-  else "$R/mesh" _restart; echo "NOTE: no systemd here, so after a reboot start it with: ~/ruflo-mesh/mesh _restart"; fi
+    systemctl --user daemon-reload; systemctl --user disable --now "$U" 2>/dev/null || true
+    MESH_SUPERVISED=1 "$R/mesh" _restart # stops a copy an earlier install started without systemd
+    systemctl --user enable "$U" 2>/dev/null; systemctl --user restart "$U"
+    [ -e "/var/lib/systemd/linger/$ME" ] || BOOT="it stops when you log out and does not start after a reboot. Fix: sudo loginctl enable-linger $ME"
+  else
+    "$R/mesh" _restart
+    if [ -d /run/systemd/system ]; then BOOT="it does not start after a reboot. Fix: sudo loginctl enable-linger $ME   then run this line again"
+    elif [ -f "$R/cron.tmp" ] && grep -qsxE 'crond?' /proc/[0-9]*/comm; then echo "* * * * * '$R/mesh' _start # ruflo-mesh" >> "$R/cron.tmp"
+    else BOOT="no systemd or cron here, so it does not start after a reboot. Add this to whatever starts this machine, as user $ME: $R/mesh _restart"; fi
+  fi
+  if [ -f "$R/cron.tmp" ]; then if [ -s "$R/cron.tmp" ] || crontab -l >/dev/null 2>&1; then crontab "$R/cron.tmp" || BOOT="could not write the crontab, so it does not start after a reboot"; fi; rm -f "$R/cron.tmp"; fi
 }
 service(){ # name, extra env xml, program args...
   local L=com.alpharages.ruflo-mesh.$1 E=$2 A=""; shift 2; local P=$HOME/Library/LaunchAgents/$L.plist; mkdir -p "$HOME/Library/LaunchAgents"
@@ -47,7 +60,11 @@ main(){
   for c in curl tar patch git openssl; do
     [ "$c-${1:-}" = git-server ] || command -v "$c" >/dev/null || die "'$c' is missing. Install it (Ubuntu/Debian: sudo apt install $c) and run this again"
   done
-  umask 077; mkdir -p "$R"
+  if [ "${1:-}" != server ]; then
+    HUB="${1:-}" TOKEN="${2:-}"; case "$HUB" in http*) ;; *) die "use the line that 'mesh join-line' prints on the hub, or: install.sh server";; esac; [ -n "$TOKEN" ] || die "the join password is missing from the line"
+    [ ! -s "$R/server-node" ] || die "this machine is a hub. Update it the way it was installed (Docker: git pull, then docker compose up -d --build)"
+  fi
+  umask 077; mkdir -p "$R"; chmod 700 "$R"; BOOT=""
   say "1/5 Node 26.11.1 (private copy)"
   case "$OS-$(uname -m)" in darwin-arm64) A=arm64 S=d916511b55965e91be7a88e17f88d895b6793ceaba3e6c9b194aefe51c2c65ac;; darwin-x86_64) A=x64 S=9a8129bd9ab08039793dd1143a7aedee6b5d60ac06592ad938d8bddf36142f3a;;
     linux-aarch64) A=arm64 S=170454fb022f5e9b5f6cc76c25fa32ef5100895be44eb04e92f9780591491bbf;; linux-x86_64) A=x64 S=15fc043a51a5783f2f4b634561091658f5a7f0e3db03f997dca3a8033a33e45b;; *) die "unknown CPU";; esac
@@ -64,13 +81,12 @@ main(){
     IP="${HUB_IP:-$( (tailscale ip -4 || /Applications/Tailscale.app/Contents/MacOS/Tailscale ip -4) 2>/dev/null | head -1)}"
     [ -n "$IP" ] || die "Tailscale is not connected on this machine (for Headscale: tailscale up --login-server <your server>)"
     HUB="http://$IP:47800"; [ -s "$R/join-token" ] || openssl rand -hex 16 > "$R/join-token"; TOKEN=$(cat "$R/join-token")
-    [ "$SRC" = "$R" ] || cp "$SRC/install.sh" "$SRC/bundle.tgz" "$R/"
-    tar -xzf "$R/bundle.tgz" -C "$R"
   else
-    case "$HUB" in http*) ;; *) die "use the one-line command from the server, or: install.sh server";; esac
-    curl -fsS -m 60 -H "Authorization: Bearer $TOKEN" "$HUB/bundle.tgz" -o "$R/b.tgz" || die "server $HUB not reachable. Is this machine on the same Tailscale or Headscale network, and is the server machine awake?"
-    tar -xzf "$R/b.tgz" -C "$R"; rm "$R/b.tgz"; printf '%s\n' "$TOKEN" > "$R/join-token"
+    curl -fsS -m 20 -H "Authorization: Bearer $TOKEN" "$HUB/roster" -o /dev/null || die "server $HUB not reachable. Is this machine on the same Tailscale or Headscale network, and is the server machine awake?"
+    printf '%s\n' "$TOKEN" > "$R/join-token"
   fi
+  V=$(cat "$SRC/version" 2>/dev/null || git -C "$SRC" rev-parse HEAD 2>/dev/null) || die "cannot tell which version this is: install from a git clone"
+  tar -cf - -C "$SRC/bundle" . | tar -xf - -C "$R"; printf '%s\n' "$V" > "$R/version"; echo "version $V"
   echo ok
 
   say "3/5 Ruflo 3.88.0 (first time takes a few minutes)"
@@ -111,7 +127,8 @@ X
   elif ! "$CLAUDE" auth status >/dev/null 2>&1; then echo "NOTE: Claude Code is not logged in: messages arrive, but nothing answers automatically. Run 'claude' once and log in."; fi
   printf '\nDONE. Connected machines:\n'; sleep 1; "$R/mesh" status
   printf '\nSend a test:  ~/ruflo-mesh/mesh ask company "salam, sab theek?"\nAll commands: ~/ruflo-mesh/mesh help\n'
-  [ "${1:-}" = server ] && printf '\nRun this ONE line on every other machine:\n\n  curl -fsSL %s/i/%s | bash\n\n' "$HUB" "$TOKEN"
+  [ -z "$BOOT" ] || printf '\nWARNING: %s\n' "$BOOT"
+  [ "${1:-}" = server ] && { printf '\nRun this ONE line on every other machine:\n\n  '; "$R/mesh" join-line; echo; }
   return 0
 }
 main "$@"

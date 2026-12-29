@@ -6,15 +6,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 USER node
 WORKDIR /opt/app
 COPY --chown=node:node mesh/install.sh docker-hub/entrypoint.sh ./
-COPY --chown=node:node mesh/bundle /tmp/bundle
-RUN tar -czf bundle.tgz -C /tmp/bundle .
+COPY --chown=node:node mesh/bundle ./bundle
+
+# The commit this clone is on: the join line pins other machines to the same one.
+FROM base AS version
+USER root
+RUN apt-get install -y --no-install-recommends git
+COPY .git /src/.git
+RUN git -C /src rev-parse HEAD > /version
 
 # Install once (includes the small search model). The identity made here stays behind in this stage.
 FROM base AS build
+COPY --from=version --chown=node:node /version ./version
 RUN mkdir build && ln -s /usr/local build/node \
  && HUB_IP=127.0.0.1 NO_SERVICE=1 RUFLO_MESH_DIR=/opt/app/build bash install.sh server && test -f build/.memory-ready
 
 FROM base
+COPY --from=version --chown=node:node /version ./version
 COPY --from=build --chown=node:node /opt/app/build/tooling /opt/app/tooling
 ENV RUFLO_MESH_DIR=/data MESH_SUPERVISED=1
 VOLUME /data

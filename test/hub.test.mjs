@@ -45,6 +45,7 @@ after(() => { hub?.kill(); rmSync(ROOT, { recursive: true, force: true }); });
 
 test('a machine that was let in can read', async () => { const r = await call(POLL, { as: 'ali' }); assert.equal(r.status, 200); assert.match(r.text, /SECRET/); });
 test('a wrong join password opens nothing', async () => assert.equal((await call('/roster', { headers: { authorization: 'Bearer no' } })).status, 401));
+test('the hub serves no code', async () => { for (const p of [`/i/${TOKEN}`, '/bundle.tgz', '/install.sh']) assert.equal((await call(p)).status, 404); });
 test('the join password alone opens no project', async () => assert.equal((await call(POLL)).status, 403));
 test('a joined machine without access cannot read, write or see marks', async () => {
   assert.equal((await call(POLL, { as: 'eve' })).status, 403);

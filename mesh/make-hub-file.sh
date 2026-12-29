@@ -1,6 +1,8 @@
 #!/bin/bash
 # Builds ruflo-hub-setup.sh: ONE file that turns any Mac into a new, separate hub. It holds no token, key or address of ours.
-set -euo pipefail; cd "$(dirname "$0")"; tar --no-xattrs -czf bundle.tgz -C bundle .
+set -euo pipefail; cd "$(dirname "$0")"
+[ -z "$(git status --porcelain -- .)" ] || { echo "FAILED: commit your changes in mesh/ first; the file is marked with the commit" >&2; exit 1; }
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; git rev-parse HEAD > "$T/version"
 { cat <<'H'
 #!/bin/bash
 # Ruflo hub setup. On the Mac that will be the hub, with Tailscale (or Headscale) connected:   bash ruflo-hub-setup.sh
@@ -13,5 +15,5 @@ sed '1,/^__FILES__$/d' "$0" | base64 -D | tar -xzf - -C "$R"
 exec bash "$R/install.sh" server
 __FILES__
 H
-tar --no-xattrs -czf - install.sh bundle.tgz | base64; } > ruflo-hub-setup.sh
+tar --no-xattrs -czf - install.sh bundle -C "$T" version | base64; } > ruflo-hub-setup.sh
 echo "ruflo-hub-setup.sh $(wc -c < ruflo-hub-setup.sh) bytes  sha256 $(shasum -a 256 ruflo-hub-setup.sh | cut -c1-64)"
