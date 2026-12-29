@@ -16,8 +16,8 @@ export const approval = (server, node, room, kind, re, detail) => JSON.stringify
 // A yes or no about a project also names the decisions before it, so a delayed or copied one never overrules a newer one.
 export const step = (acc, on, node, room) => `${on ? 'allow' : 'deny'} ${acc.heads.get(member(node, room)) || '-'} ${acc.heads.get(node) || '-'}`;
 const checked = new Map(); // the logs are read again every second; each signature is checked once
-function approved(acc, { origin, payload: p }, room, detail) {
-  const key = acc.approvers.get(origin); if (!key || !text(p.approval) || !/^[0-9a-f]{128}$/.test(p.approval)) return false;
+function approved(acc, { origin, payload: p }, room, detail, key = acc.approvers.get(origin)) {
+  if (!key || !text(p.approval) || !/^[0-9a-f]{128}$/.test(p.approval)) return false;
   const data = approval(acc.server, origin, room, p.kind, p.re, detail), id = key + p.approval + data;
   if (!checked.has(id)) { if (checked.size > 20000) checked.clear(); checked.set(id, verify(null, Buffer.from(data), publicKey(key), Buffer.from(p.approval, 'hex'))); }
   return checked.get(id);
@@ -27,7 +27,7 @@ function approved(acc, { origin, payload: p }, room, detail) {
 // A machine's own copy can have another order for its own messages, so the hub's answer (GET /access) decides about projects.
 // before: what counted when the hub first ran with second keys ({ rows, members }, see hub.mjs). Until then an approver's word was enough.
 export function access(companyRows, server, before = { rows: 0, members: [] }) {
-  const acc = { server, approvers: new Map(), old: new Set(), removed: new Map(), members: new Map(), asked: new Map(), heads: new Map(), counted: new Set() }; let at = 0;
+  const acc = { server, approvers: new Map(), keys: new Map(), old: new Set(), wasOld: new Set(), removed: new Map(), members: new Map(), asked: new Map(), heads: new Map(), counted: new Set() }; let at = 0;
   const start = () => {
     for (const e of companyRows.slice(0, before.rows)) if (e.payload?.kind === 'member' && ((server && e.origin === server) || acc.old.has(e.origin))) acc.counted.add(e.envelopeId);
     for (const m of before.members) { acc.members.set(member(m.node, m.room), m); acc.asked.delete(member(m.node, m.room)); }
@@ -37,6 +37,8 @@ export function access(companyRows, server, before = { rows: 0, members: [] }) {
     if (at && at === before.rows) start(); const early = at++ < before.rows;
     const owner = !!server && origin === server; if (!p || typeof p !== 'object') continue;
     if (owner && text(p.re) && p.re !== server) {
+      if (p.kind === 'approver-key' && p.on && HEX64.test(p.key)) acc.keys.set(p.re, [...(acc.keys.get(p.re) || []), p.key]);
+      if (p.kind === 'approver' && p.on) acc.wasOld.add(p.re);
       if (p.kind === 'approver-key') p.on && HEX64.test(p.key) ? acc.approvers.set(p.re, p.key) : acc.approvers.delete(p.re);
       if (p.kind === 'approver') p.on ? acc.old.add(p.re) : acc.old.delete(p.re);
       if (p.kind === 'machine') { // a restored machine starts without rights
@@ -48,7 +50,8 @@ export function access(companyRows, server, before = { rows: 0, members: [] }) {
     if (p.kind === 'member' && text(p.re)) {
       const k = member(p.re, p.room), on = p.on === true;
       if (early) { acc.asked.delete(k); continue; }
-      if (!owner && !approved(acc, { origin, payload: p }, p.room, step(acc, on, p.re, p.room))) continue;
+      const now = step(acc, on, p.re, p.room);
+      if (owner ? on && text(p.after) && p.after !== now : !approved(acc, { origin, payload: p }, p.room, now)) continue; // the hub's own yes can be delayed too; its no always counts
       acc.heads.set(k, envelopeId); acc.counted.add(envelopeId); acc.asked.delete(k);
       if (on && !acc.removed.has(p.re)) acc.members.set(k, { node: p.re, room: p.room, project, by: origin }); else acc.members.delete(k);
     }
@@ -70,9 +73,15 @@ export const mayApprove = (acc, node) => node === acc.server || acc.approvers.ha
 const isItem = (p) => text(p?.text) && text(p.id) && ((p.kind === 'lesson' && /^L-[0-9a-f]{8}$/.test(p.id)) || (p.kind === 'decision-proposal' && /^D-[0-9a-f]{8}$/.test(p.id)));
 export const verdictKind = (item, ok) => (item.decision ? (ok ? 'decision-approved' : 'decision-rejected') : ok ? 'lesson-approve' : 'lesson-revoke');
 const verdictCounts = (acc, e, target) => !!target && ((acc.server && e.origin === acc.server) || approved(acc, e, e.roomId, digest(target.payload.text)));
-// Does this yes or no count? A no from an approver of before the second key still does.
-// ponytail: also a new one from such a machine; it can only say no. Have the hub list the old ones if that is ever misused.
-export const verdictApplies = (acc, e, x) => [true, false].some((ok) => e.payload.kind === verdictKind(x, ok) && (verdictCounts(acc, e, x.e) || (!ok && acc.old.has(e.origin))));
+const REJECTS = new Set(['lesson-revoke', 'decision-rejected']);
+// The hub asks this before it stores a message: is it something else than a no, or a no from someone who may decide now?
+export const mayReject = (acc, e, target) => !REJECTS.has(e.payload.kind) || (isItem(target?.payload) && verdictCounts(acc, e, target));
+// Does this yes or no count? A yes only while its author may approve. A no also after that, so removing an approver never brings back what they rejected.
+export const verdictApplies = (acc, e, x) => {
+  if (e.payload.kind === verdictKind(x, true)) return verdictCounts(acc, e, x.e);
+  if (e.payload.kind !== verdictKind(x, false)) return false;
+  return verdictCounts(acc, e, x.e) || acc.wasOld.has(e.origin) || (acc.keys.get(e.origin) || []).some((key) => approved(acc, e, e.roomId, digest(x.e.payload.text), key));
+};
 export function items(rows, acc) {
   const all = new Map(rows.filter((e) => isItem(e.payload)).map((e) => [e.envelopeId, { e, decision: e.payload.kind !== 'lesson', state: 'waiting' }]));
   for (const e of rows) {

@@ -15,7 +15,6 @@
 # mesh lessons                             all lessons and decisions with their state
 # mesh recall <question>                   search lessons by meaning
 # mesh log                                 last messages
-# mesh mcp                                 Ruflo MCP server with this shared memory (for: claude mcp add ruflo-team -- ~/ruflo-mesh/mesh mcp)
 # mesh join-line                           server only: the line that connects another machine
 # mesh new-join-line                       server only: replace that line; the old one stops working, connected machines stay
 # mesh remove|restore <machine>            server only: shut a machine out (also replaces the join line), or undo that
@@ -24,7 +23,7 @@
 R="$(cd "$(dirname "$0")" && pwd)"; export PATH="$R/node/bin:$PATH" AGENTBBS_BIN="$R/tooling/node_modules/.bin/agentbbs" RUFLO_FUNNEL=0 MESH_PWD="$PWD"; cd "$R/project" || exit 1
 REPO=https://github.com/Alpharages/lore; [ -n "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "/run/user/$(id -u)" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 case "${1:-status}" in
-mcp) exec "$R/tooling/node_modules/.bin/ruflo" mcp start;;
+mcp) echo "removed: it gave an agent all of Ruflo's tools, a terminal too. Agents can use: ~/ruflo-mesh/mesh recall <question>   (then: claude mcp remove ruflo-team)" >&2; exit 1;;
 update) # code comes from GitHub at a commit a person chose, never from the hub
   if ! [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]]; then echo "this machine runs $(cat "$R/version" 2>/dev/null || echo unknown)"; echo "to change it: mesh update <full commit id>   from $REPO/commits/main"; [ -z "${2:-}" ]; exit; fi
   [ -d "$R/src/.git" ] || git clone -q "$REPO.git" "$R/src" || exit 1
@@ -47,4 +46,4 @@ _restart) # restart the background service, however it runs on this machine
   if [ -z "${MESH_SUPERVISED:-}" ]; then export CLAUDE_BIN="$(cat "$R/claude-bin" 2>/dev/null)"; setsid nohup "$R/node/bin/node" "$R/control/node.mjs" >> "$R/node.log" 2>&1 < /dev/null & echo $! > "$R/node.pid"; fi;;
 uninstall) if [ "$(uname)" = Linux ]; then if crontab -l 2>/dev/null | grep -q '# ruflo-mesh$'; then crontab -l | grep -v '# ruflo-mesh$' | crontab -; fi; systemctl --user disable --now ruflo-mesh-node 2>/dev/null; MESH_SUPERVISED=1 "$R/mesh" _restart; echo "service stopped; files are still in $R"; exit 0; fi
   for l in node hub; do launchctl bootout "gui/$(id -u)/com.alpharages.ruflo-mesh.$l" 2>/dev/null; rm -f "$HOME/Library/LaunchAgents/com.alpharages.ruflo-mesh.$l.plist"; done; echo "services removed; files (identity, messages, lessons) are still in $R";;
-*) sed -n '2,25s/^# //p' "$R/mesh";; esac
+*) sed -n '2,24s/^# //p' "$R/mesh";; esac

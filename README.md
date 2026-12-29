@@ -101,10 +101,10 @@ On each machine that works on the project:
 ~/ruflo-mesh/mesh folder shop /path/to/repo   # optional: lets its agent read this code
 ```
 
-Then let each one in, on the hub or another approver machine:
+`mesh project` prints a line with that machine's id. Get it from the person there, because a machine can choose any name. Then let each one in, on the hub or another approver machine:
 
 ```bash
-~/ruflo-mesh/mesh allow frontend-dev shop
+~/ruflo-mesh/mesh allow <id> shop
 ```
 
 ### 4. Ask

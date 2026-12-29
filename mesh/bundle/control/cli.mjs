@@ -57,7 +57,7 @@ const signed = (x, roomId, kind, re, detail) => {
 const restart = () => { writeFileSync(`${ROOT}mesh.json`, JSON.stringify(cfg, null, 1)); if (spawnSync(`${ROOT}mesh`, ['_restart'], { stdio: 'ignore' }).status) console.log('(service not running; start it with the install line)'); };
 
 if (cmd === 'status') {
-  for (const p of (await roster()).filter((x) => !x.removed)) console.log((p.lastSeen && Date.now() - Date.parse(p.lastSeen) < 45000 ? 'ONLINE' : 'offline').padEnd(8), p.label.padEnd(30), p.server ? 'server' : '');
+  for (const p of (await roster()).filter((x) => !x.removed)) console.log((p.lastSeen && Date.now() - Date.parse(p.lastSeen) < 45000 ? 'ONLINE' : 'offline').padEnd(8), p.nodeId, p.label.padEnd(30), p.server ? 'server' : '');
   console.log(`rooms on this machine: ${Object.keys(cfg.rooms).join(', ')}`);
 } else if (cmd === 'project') {
   if (!isProject(a[0])) die('usage: mesh project <name>   (small letters, digits, -)');
@@ -95,14 +95,15 @@ if (cmd === 'status') {
   await publish(n, { kind, id: e.payload.id, re: e.envelopeId, ...signed(x, room(n), kind, e.envelopeId, digest(e.payload.text)) }); console.log(`${cmd}: ${a[0]}`);
 } else if (cmd === 'allow' || cmd === 'deny') {
   if (!isProject(a[1])) die(`usage: mesh ${cmd} <machine> <project>`);
+  if (cmd === 'allow' && !/^[0-9a-f]{16}$/.test(a[0])) die(`a machine chooses its own name, so access is given by id. Ask the person there for it: \`mesh project ${a[1]}\` on their machine prints the whole line.\nThen compare it with \`mesh pending\` and run: mesh allow <16-character id> ${a[1]}`);
   const x = await mustApprove(), m = await machine(a[0]), on = cmd === 'allow', id = roomOf(a[1]), k = member(m.nodeId, id);
   if (self !== x.server) console.log(`${on ? 'Let' : 'Remove'} ${m.label} (${m.nodeId}) ${on ? 'into' : 'from'} project ${a[1]}`);
-  const mine = await publish('company', { kind: 'member', re: m.nodeId, project: a[1], room: id, on, ...signed(x, id, 'member', m.nodeId, step(x, on, m.nodeId, id)) });
+  const mine = await publish('company', { kind: 'member', re: m.nodeId, project: a[1], room: id, on, after: step(x, on, m.nodeId, id), ...signed(x, id, 'member', m.nodeId, step(x, on, m.nodeId, id)) });
   let y = x; for (let i = 0; i < 20 && y.heads.get(k) === x.heads.get(k); i++) { await new Promise((r) => setTimeout(r, 500)); y = await hubAccess(); }
   if (y.heads.get(k) !== mine) die('the hub did not apply this: it is not reachable, or someone else decided about this machine at the same time. See: mesh members');
   console.log(`${m.label} (${m.nodeId.slice(0, 6)}) ${on ? 'can now use' : 'can no longer use'} project ${a[1]}`);
 } else if (cmd === 'web') {
-  const h = signRequest(await getNodeIdentity(BBS), 'GET', '/ui/login'), url = `${process.env.HUB_URL || cfg.hub}/ui/login?node=${h['x-mesh-node']}&time=${h['x-mesh-time']}&sig=${h['x-mesh-sig']}`;
+  const at = process.env.HUB_URL || cfg.hub, h = signRequest(await getNodeIdentity(BBS), 'GET', '/ui/login', at), url = `${at}/ui/login?node=${h['x-mesh-node']}&time=${h['x-mesh-time']}&sig=${h['x-mesh-sig']}`;
   console.log(`Open this in a browser on the same network. It works once, within 10 minutes, and shows what this machine may see:\n\n${url}\n`);
   if (process.platform === 'darwin') spawnSync('open', [url]);
 } else if (cmd === 'members') {

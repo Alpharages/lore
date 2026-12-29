@@ -12,7 +12,7 @@ const ROOT = mkdtempSync(join(tmpdir(), 'hub-test-')), PORT = 47000 + (process.p
 cpSync(new URL('../mesh/bundle/control', import.meta.url), join(ROOT, 'control'), { recursive: true });
 symlinkSync(process.env.TOOLING || join(homedir(), 'ruflo-mesh/tooling'), join(ROOT, 'tooling'));
 const { getNodeIdentity, signEnvelope } = await import(join(ROOT, 'tooling/node_modules/@claude-flow/cli/dist/src/mcp-tools/agentbbs-federation.js'));
-const { signRequest, access, items, approval, digest, isMember, mayApprove, membersBefore, roomOf, step } = await import(join(ROOT, 'control/shared.mjs'));
+const { signRequest, access, items, approval, digest, isMember, mayApprove, membersBefore, roomOf, step, mayReject, checkRequest } = await import(join(ROOT, 'control/shared.mjs'));
 const TOKEN = randomBytes(16).toString('hex'), COMPANY = 'company-cce0b9cb', ROOM = 'project-shop-1d332279', id = {}, seq = {};
 let hub;
 const pair = () => { const k = generateKeyPairSync('ed25519'); return { pub: k.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex'), sign: (d) => sign(null, Buffer.from(d), k.privateKey).toString('hex') }; }, KEY = pair();
@@ -28,13 +28,14 @@ const push = async (as, room, payload, from = as) => {
 };
 const member = (who, on) => ({ kind: 'member', re: id[who].nodeId, room: ROOM, project: 'shop', on });
 const POLL = `/rooms/${ROOM}/poll?wait=0&since=%7B%7D`;
-const signIn = async (as) => {
-  const h = signRequest(id[as], 'GET', '/ui/login'), link = `/ui/login?node=${h['x-mesh-node']}&time=${h['x-mesh-time']}&sig=${h['x-mesh-sig']}`, r = await call(link);
+const signIn = async (as, at = H) => {
+  const h = signRequest(id[as], 'GET', '/ui/login', at), link = `/ui/login?node=${h['x-mesh-node']}&time=${h['x-mesh-time']}&sig=${h['x-mesh-sig']}`, r = await call(link);
   return { link, status: r.status, cookie: (r.headers.get('set-cookie') || '').split(';')[0] };
 };
 
 before(async () => {
   for (const n of ['server', 'ali', 'eve']) id[n] = await getNodeIdentity(join(ROOT, n));
+  cpSync(join(ROOT, 'server'), join(ROOT, 'project/.agentbbs'), { recursive: true });
   writeFileSync(join(ROOT, 'join-token'), TOKEN); writeFileSync(join(ROOT, 'server-node'), id.server.nodeId);
   hub = spawn(process.execPath, [join(ROOT, 'control/hub.mjs')], { env: { PATH: process.env.PATH, HUB_HOST: '127.0.0.1', HUB_PORT: String(PORT) }, stdio: ['ignore', 'ignore', 'inherit'] });
   for (let i = 0; i < 100; i++) { if (await fetch(H).then(() => 1, () => 0)) break; await new Promise((r) => setTimeout(r, 50)); }
@@ -46,6 +47,15 @@ after(() => { hub?.kill(); rmSync(ROOT, { recursive: true, force: true }); });
 
 test('a machine that was let in can read', async () => { const r = await call(POLL, { as: 'ali' }); assert.equal(r.status, 200); assert.match(r.text, /SECRET/); });
 test('a wrong join password opens nothing', async () => assert.equal((await call('/roster', { headers: { authorization: 'Bearer no' } })).status, 401));
+test('the hub proves who it is, for this request only', async () => {
+  const raw = JSON.stringify({ nodeId: id.ali.nodeId, publicKey: id.ali.publicKey, label: 'ali' }), h = signRequest(id.ali, 'POST', '/join', raw), r = await fetch(`${H}/join`, { method: 'POST', body: raw, headers: { authorization: `Bearer ${TOKEN}`, ...h } }), got = Object.fromEntries(r.headers);
+  assert.equal(r.status, 200); assert(checkRequest(id.server.publicKey, got, 'HUB', h['x-mesh-sig'], H)); assert(!checkRequest(id.eve.publicKey, got, 'HUB', h['x-mesh-sig'], H)); assert(!checkRequest(id.server.publicKey, got, 'HUB', 'f'.repeat(128), H)); assert(!checkRequest(id.server.publicKey, {}, 'HUB', h['x-mesh-sig'])); assert.equal(got['x-mesh-hub'], H); assert(!checkRequest(id.server.publicKey, got, 'HUB', h['x-mesh-sig'], 'http://other'));
+});
+test('the hub does not store a no from a machine that may not decide', async () => {
+  const send = async (as, payload) => JSON.parse((await push(as, COMPANY, payload)).text).merged, lesson = { kind: 'lesson', id: 'L-0000000a', text: 'x' };
+  assert.equal(await send('eve', lesson), 1); const { envelopes } = JSON.parse((await call(`/rooms/${COMPANY}/poll?wait=0&since=%7B%7D`, { as: 'eve' })).text), re = envelopes.find((e) => e.payload.id === lesson.id).envelopeId;
+  assert.equal(await send('eve', { kind: 'lesson-revoke', re }), 0); assert.equal(await send('server', { kind: 'lesson-revoke', re: 'unknown-one' }), 0); assert.equal(await send('server', { kind: 'lesson-revoke', re }), 1);
+});
 test('the hub serves no code', async () => { for (const p of [`/i/${TOKEN}`, '/bundle.tgz', '/install.sh']) assert.equal((await call(p)).status, 404); });
 test('the join password alone opens no project', async () => assert.equal((await call(POLL)).status, 403));
 test('a joined machine without access cannot read, write or see marks', async () => {
@@ -66,6 +76,7 @@ test('a machine cannot let itself in', async () => {
   assert.equal((await call(POLL, { as: 'eve' })).status, 403);
 });
 test('web screen: one-use link, own projects only, read only', async () => {
+  assert.equal((await signIn('ali', 'http://other')).status, 403); // a link made for another hub
   const ali = await signIn('ali'), eve = await signIn('eve'), room = `/ui/api/room?room=${ROOM}`;
   assert.equal(ali.status, 302); assert.equal((await call(ali.link)).status, 403);
   assert.equal((await call('/ui')).status, 401);
@@ -175,6 +186,17 @@ test('a machine can ask again after a no or a restore', () => {
   const ask = () => row('bob', { kind: 'member-request', room: R, project: 'p' }), count = (...r) => access(r, S).asked.size;
   assert.equal(count(ask()), 1); assert.equal(count(ask(), owner(false)), 0); assert.equal(count(ask(), owner(false), ask()), 1);
   assert.equal(count(ask(), row(S, { kind: 'machine', re: 'bob', on: false })), 0);
+});
+test('a delayed yes of the hub does not overrule a newer no; its no always counts', () => {
+  const r = reg(), at = (on, ...seen) => { const o = owner(on); return { ...o, payload: { ...o.payload, after: step(access(seen, S), on, 'bob', R) } }; };
+  const late = at(true, r); assert(inIt(r, late)); assert(!inIt(r, vote(false, [r]), late)); assert(!inIt(r, vote(true, [r]), at(false, r))); assert(inIt(r, owner(true)));
+});
+test('what an approver rejected stays rejected without them; what they approved waits again', () => {
+  const d = row('bob', { kind: 'decision-proposal', id: 'D-00000001', text: 't' }), say = (kind, k = KEY) => row('ann', { kind, re: d.envelopeId, approval: k.sign(approval(S, 'ann', R, kind, d.envelopeId, digest('t'))) }), yes = row(S, { kind: 'decision-approved', re: d.envelopeId });
+  const state = (acc, ...r) => items([d, ...r], access(acc, S))[0].state, no = say('decision-rejected'), k2 = row(S, { kind: 'approver-key', re: 'ann', on: true, key: pair().pub }), gone = row(S, { kind: 'machine', re: 'ann', on: false });
+  for (const later of [[], [reg(false)], [k2], [gone]]) assert.equal(state([reg(), ...later], yes, no), 'rejected');
+  assert.equal(state([reg()], say('decision-approved')), 'active'); assert.equal(state([reg(), reg(false)], say('decision-approved')), 'waiting'); assert.equal(state([reg()], yes, say('decision-rejected', pair())), 'active');
+  const may = (acc, e) => mayReject(access(acc, S), e, d); assert(may([reg()], no)); assert(!may([reg(), reg(false)], no)); assert(!may([row(S, { kind: 'approver', re: 'ann', on: true })], row('ann', { kind: 'decision-rejected', re: d.envelopeId }))); assert(may([], yes));
 });
 test('every lesson waits for a person; a no is final; the text is part of the yes', () => {
   const lesson = row('bob', { kind: 'lesson', id: 'L-00000001', text: 'use tabs' }, 'les'), old = row(S, { kind: 'approver', re: 'ann', on: true });
