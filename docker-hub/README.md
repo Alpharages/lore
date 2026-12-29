@@ -39,19 +39,42 @@ If it also prints a `WARNING`, do what it says: otherwise the machine does not c
 
 ## 3. Who approves
 
-Decisions and suggested lessons wait for a person. First only the hub can approve. To let a person's machine do it:
+Every decision and every lesson waits for a person. First only the hub can approve: `docker compose exec hub mesh pending`, then `mesh approve <id>` or `mesh reject <id>` in the same way.
+Whoever can run commands on the hub can approve, so run no agents on that machine that should not.
 
-```
-docker compose exec hub mesh approver <machine-name>
-```
+To let a person approve from their own machine:
 
-On that machine: `~/ruflo-mesh/mesh pending`, then `mesh approve <id>` or `mesh reject <id>`.
+1. That person runs `~/ruflo-mesh/mesh approver-key` there and chooses a passphrase. It prints one line with a key.
+2. They give you that line themselves, by call or direct message. A program on their machine could have made another key; asking the person is what rules that out.
+3. You run it on the hub: `docker compose exec hub mesh approver <machine> <key>`. To undo: `mesh approver remove <machine>`.
+
+Each `approve`, `reject`, `allow` and `deny` on that machine then asks for the passphrase. A program there cannot approve without it.
+This does not stop a hostile program that already runs as that same user: it could change Lore itself or watch the keyboard.
 
 ## 4. Projects
 
 Every project is closed until an approver lets a machine in. On each machine that works on it: `~/ruflo-mesh/mesh project <name>`.
 Then an approver runs `mesh allow <machine> <name>` (`mesh deny` removes it, `mesh members` lists).
-Decisions inside a project are approved on an approver machine that is itself in that project.
+Decisions and lessons inside a project are approved on the hub, or on an approver machine that is itself in that project.
+
+Agents read a folder only after someone links it with `mesh folder <project> <path>`. They get a copy without secret files, and with values that look like secrets blanked.
+That filter is a safety net, not a guarantee: it can miss a secret in an unusual form. Keep real secrets out of Git.
+
+## Remove a machine
+
+```
+docker compose exec hub mesh remove <machine>
+```
+
+It is shut out at once: no messages, no projects, no web screen, no approving. The join line is replaced too, so it cannot come back under a new name. Other machines stay connected.
+
+- What the machine already received stays on it. Its earlier messages stay in the history.
+- Lessons and decisions it approved wait for approval again. Machines it had let into a project keep that access; the command lists them so you can check.
+- The command also lists the machines that are still connected. Remove any you do not know: a machine that had the old join line could have joined twice.
+- Undo: `mesh restore <machine>`. It then has no projects and cannot approve until you allow that again.
+
+If only the join line leaked: `docker compose exec hub mesh new-join-line`. The old line stops working; connected machines are not affected.
+Machines still on a version from before this change stay connected too, but `mesh status` fails there until they are updated.
 
 ## 5. Web screen (read only)
 
@@ -97,7 +120,8 @@ The hub never sends code. Each machine takes Lore from GitHub at one exact commi
 
 - The join line contains the commit the hub was built from. Check it against [the merged commits](https://github.com/Alpharages/lore/commits/main) before you paste it.
 - `~/ruflo-mesh/mesh update` shows the version of a machine. `mesh update <full commit id>` installs another one; it refuses anything that is not merged into `main`.
-- Machines installed before this change: update the hub, then paste the new join line once on each machine. Identity, projects and messages are kept.
+- Update the hub first, then every machine soon after. Machines installed before 29 December 2026 need the new join line pasted once instead of `mesh update`. Identity, projects and messages are kept.
+- After this update every lesson that nobody approved on the hub waits for approval, and approver machines need a key (section 3). Project access they gave before stays; check it with `mesh members`. Until a machine is updated, it still uses lessons nobody approved and accepts approvals made without a passphrase.
 
 ## Everyday commands (in this folder)
 

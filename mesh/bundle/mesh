@@ -4,18 +4,21 @@
 # mesh folder <project> <path>             let agents read that git folder on this machine (no name = list; remove <project>)
 # mesh ask <company|project> <question>    every machine in that room answers
 # mesh propose <company|project> <text>    a decision: agents comment, a human approves
-# mesh lesson <company|project> <text>     share a lesson (company lessons need approval)
+# mesh lesson <company|project> <text>     share a lesson (a person approves it first)
 # mesh pending                             what is waiting for a human
-# mesh approve|reject <id>                 decide (approver machines only); revoke = reject something already approved
+# mesh approve|reject <id> [project]       decide (approver machines only); revoke = reject something already approved
 # mesh allow|deny <machine> <project>      who may use a project (approvers only)
 # mesh members                             who is in which project
-# mesh approver [remove] <mac>             server machine only: who may approve (no name = list)
+# mesh approver-key                        make this machine's approval key, protected by a passphrase only you know
+# mesh approver <machine> <key>            server only: let that machine approve (no name = list; remove <machine>)
 # mesh web                                 open the hub's web screen (read only)
 # mesh lessons                             all lessons and decisions with their state
 # mesh recall <question>                   search lessons by meaning
 # mesh log                                 last messages
 # mesh mcp                                 Ruflo MCP server with this shared memory (for: claude mcp add ruflo-team -- ~/ruflo-mesh/mesh mcp)
 # mesh join-line                           server only: the line that connects another machine
+# mesh new-join-line                       server only: replace that line; the old one stops working, connected machines stay
+# mesh remove|restore <machine>            server only: shut a machine out (also replaces the join line), or undo that
 # mesh update <commit>                     install that version from GitHub (merged commits only; no commit = show this version)
 # mesh uninstall                           stop services (files stay)
 R="$(cd "$(dirname "$0")" && pwd)"; export PATH="$R/node/bin:$PATH" AGENTBBS_BIN="$R/tooling/node_modules/.bin/agentbbs" RUFLO_FUNNEL=0 MESH_PWD="$PWD"; cd "$R/project" || exit 1
@@ -29,7 +32,9 @@ update) # code comes from GitHub at a commit a person chose, never from the hub
   git -C "$R/src" merge-base --is-ancestor "$2" origin/main 2>/dev/null || { echo "FAILED: $2 is not a merged commit of $REPO. Nothing changed." >&2; exit 1; }
   git -C "$R/src" checkout -qf --detach "$2" || exit 1
   RUFLO_MESH_DIR="$R" exec bash "$R/src/mesh/install.sh" "$(node -p "JSON.parse(require('fs').readFileSync('$R/mesh.json','utf8')).hub")" "$(cat "$R/join-token")";;
-status|web|allow|deny|members|project|folder|ask|send|propose|lesson|lessons|pending|approve|reject|revoke|approver|recall|log) exec node "$R/control/cli.mjs" "$@";;
+status|web|allow|deny|members|project|folder|ask|send|propose|lesson|lessons|pending|approve|reject|revoke|approver|approver-key|remove|restore|recall|log) exec node "$R/control/cli.mjs" "$@";;
+new-join-line) [ -s "$R/server-node" ] || { echo "only the server can do this" >&2; exit 1; }
+  J=$(umask 077; mktemp "$R/.join-token.XXXXXX") && openssl rand -hex 16 > "$J" && [ "$(wc -c < "$J")" -eq 33 ] && mv -f "$J" "$R/join-token" && exec "$R/mesh" join-line; exit 1;;
 join-line) [ -s "$R/server-node" ] || { echo "only the server has this line" >&2; exit 1; }
   V=$(cat "$R/version") || exit 1
   echo "S=~/ruflo-mesh/src; { [ -d \$S/.git ] || git clone -q $REPO.git \$S; } && git -C \$S fetch -q origin && git -C \$S checkout -qf --detach $V && bash \$S/mesh/install.sh ${HUB_URL:-$(node -p "JSON.parse(require('fs').readFileSync('$R/mesh.json','utf8')).hub")} $(cat "$R/join-token")";;
@@ -42,4 +47,4 @@ _restart) # restart the background service, however it runs on this machine
   if [ -z "${MESH_SUPERVISED:-}" ]; then export CLAUDE_BIN="$(cat "$R/claude-bin" 2>/dev/null)"; setsid nohup "$R/node/bin/node" "$R/control/node.mjs" >> "$R/node.log" 2>&1 < /dev/null & echo $! > "$R/node.pid"; fi;;
 uninstall) if [ "$(uname)" = Linux ]; then if crontab -l 2>/dev/null | grep -q '# ruflo-mesh$'; then crontab -l | grep -v '# ruflo-mesh$' | crontab -; fi; systemctl --user disable --now ruflo-mesh-node 2>/dev/null; MESH_SUPERVISED=1 "$R/mesh" _restart; echo "service stopped; files are still in $R"; exit 0; fi
   for l in node hub; do launchctl bootout "gui/$(id -u)/com.alpharages.ruflo-mesh.$l" 2>/dev/null; rm -f "$HOME/Library/LaunchAgents/com.alpharages.ruflo-mesh.$l.plist"; done; echo "services removed; files (identity, messages, lessons) are still in $R";;
-*) sed -n '2,22s/^# //p' "$R/mesh";; esac
+*) sed -n '2,25s/^# //p' "$R/mesh";; esac
