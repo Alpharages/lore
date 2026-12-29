@@ -104,9 +104,7 @@ main(){
   mkdir -p "$R/control/init-sandbox-home" "$R/project"
   CLAUDE="$(command -v claude || echo "$HOME/.local/bin/claude")"; printf %s "$CLAUDE" > "$R/claude-bin"
   LABEL=$( (scutil --get LocalHostName 2>/dev/null || hostname -s 2>/dev/null || cat /etc/hostname) | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-' | cut -c1-30); LABEL="${MESH_LABEL:-$LABEL}"
-  cat > "$R/project/.mcp.json" <<X
-{"mcpServers":{"claude-flow":{"command":"$R/tooling/node_modules/.bin/ruflo","args":["mcp","start"],"env":{"PATH":"$R/node/bin:/usr/bin:/bin","AGENTBBS_BIN":"$AGENTBBS_BIN","RUFLO_FUNNEL":"0","CLAUDE_FLOW_MODE":"v3","CLAUDE_FLOW_MEMORY_BACKEND":"hybrid","CLAUDE_FLOW_MAX_AGENTS":"4","npm_config_update_notifier":"false"}}}}
-X
+  rm -f "$R/project/.mcp.json" # older versions wrote it: it gave agents all of Ruflo's tools
   OUT=$(cd "$R/project" && node ../control/mcp-call.mjs '[["federation_bbs_identity",{}],["federation_bbs_register",{"roomLabel":"#company"}]]')
   if [ ! -f "$R/.memory-ready" ]; then echo "preparing shared memory (first time downloads a small model, 1-2 minutes)"
     ( cd "$R/project" && node ../control/mcp-call.mjs '[["memory_store",{"key":"install-check","namespace":"install","value":"memory works","provenance_type":"system_observation"}],["memory_search",{"query":"does memory work","namespace":"install","limit":1}]]' ) | grep -q '"key": "install-check"' && touch "$R/.memory-ready" || echo "NOTE: shared memory check failed; messages still work"
@@ -124,7 +122,7 @@ X
   fi
   : > "$R/node.log"; if [ "$OS" = linux ]; then linux_service; else service node "" "$R/node/bin/node" "$R/control/node.mjs"; fi
   for _ in $(seq 30); do grep -q "connected as" "$R/node.log" && break; sleep 1; done
-  grep -q "connected as" "$R/node.log" || die "not connected yet, see $R/node.log"
+  grep -q "connected as" "$R/node.log" || die "not connected yet, see $R/node.log: $(tail -1 "$R/node.log" | tr -cd '[:print:]' | cut -c1-300)"
   if [ ! -x "$CLAUDE" ]; then echo "NOTE: Claude Code not found: messages arrive, but nothing answers automatically. Install it, log in, run this line again."
   elif ! "$CLAUDE" auth status >/dev/null 2>&1; then echo "NOTE: Claude Code is not logged in: messages arrive, but nothing answers automatically. Run 'claude' once and log in."; fi
   printf '\nDONE. Connected machines:\n'; sleep 1; "$R/mesh" status

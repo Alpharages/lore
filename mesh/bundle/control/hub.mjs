@@ -3,9 +3,9 @@
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { access, isMember, membersBefore, checkRequest } from './shared.mjs';
+import { access, isMember, mayReject, membersBefore, checkRequest, signRequest } from './shared.mjs';
 import { makeUi } from './ui.mjs';
-import { MAX_ENVELOPE_BYTES, mergeEnvelopes, addPeer, readPeers, readEnvelopes, parseSinceCursor, validateRoomId, safeEqual }
+import { MAX_ENVELOPE_BYTES, getNodeIdentity, mergeEnvelopes, addPeer, readPeers, readEnvelopes, parseSinceCursor, validateRoomId, safeEqual }
   from '../tooling/node_modules/@claude-flow/cli/dist/src/mcp-tools/agentbbs-federation.js';
 
 const ROOT = new URL('..', import.meta.url).pathname, STATE = `${ROOT}hub-state`;
@@ -29,7 +29,7 @@ const before = JSON.parse(readFileSync(BEFORE, 'utf8')), now = () => access(read
 const roster = () => { const { removed } = now(); return readPeers(STATE).map(({ nodeId, publicKey, label }) => ({ nodeId, publicKey, label, server: nodeId === SERVER, lastSeen: online.get(nodeId) || null, ...(removed.has(nodeId) && { removed: true }) })); };
 const body = async (req) => { const c = []; let n = 0; for await (const b of req) { if ((n += b.length) > MAX_BODY) throw new Error('body too large'); c.push(b); } return Buffer.concat(c).toString(); };
 const allowed = (node, room) => { const a = now(); return !a.removed.has(node) && (room === COMPANY || isMember(a, node, room)); };
-const ui = makeUi({ state: STATE, company: COMPANY, server: SERVER, readPeers, readEnvelopes, online, access: now });
+const ui = makeUi({ state: STATE, company: COMPANY, server: SERVER, readPeers, readEnvelopes, online, access: now, address: PUBLIC });
 
 createServer(async (req, res) => {
   const send = (code, v, type = 'application/json') => { if (!res.writableEnded && !res.destroyed) { res.writeHead(code, { 'content-type': type }); res.end(type === 'application/json' ? JSON.stringify(v) : v); } };
@@ -43,7 +43,7 @@ createServer(async (req, res) => {
     if (req.method === 'GET' && p[0] === 'roster') return invited() || checkRequest(key, req.headers, 'GET', req.url, '') ? send(200, roster()) : send(403, { error: 'not signed by a joined machine' });
     if (req.method === 'GET' && p[0] === 'access') { // the hub's own reading of who may do what; the commands use it
       if (!checkRequest(key, req.headers, 'GET', req.url, '')) return send(403, { error: 'not signed by a joined machine' });
-      return send(200, Object.fromEntries(Object.entries(now()).filter(([k]) => k !== 'counted').map(([k, v]) => [k, typeof v === 'string' ? v : [...v]])));
+      return send(200, Object.fromEntries(Object.entries(now()).filter(([k]) => !['counted', 'keys', 'wasOld'].includes(k)).map(([k, v]) => [k, typeof v === 'string' ? v : [...v]])));
     }
     if (req.method === 'POST' && p[0] === 'join') {
       const raw = await body(req), { nodeId, publicKey, label } = JSON.parse(raw);
@@ -54,6 +54,8 @@ createServer(async (req, res) => {
       const known = peer(), name = String(label || 'mac').toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 30).replace(/^[0-9a-f]{6,16}$/, 'm-$&'); // a name that looks like an id would be confusing
       // ponytail: Ruflo keeps at most 256 machines, removed ones included; prune the list if a hub ever gets there
       if (known?.label !== name) try { addPeer(STATE, { nodeId, publicKey, url: PUBLIC, label: name }); } catch (e) { if (!known) throw e; }
+      const proof = signRequest(await getNodeIdentity(`${ROOT}project/.agentbbs`), 'HUB', String(req.headers['x-mesh-sig']), PUBLIC); // shows a machine that this is the hub it knows, and at which address
+      for (const [k, v] of Object.entries({ 'x-mesh-time': proof['x-mesh-time'], 'x-mesh-sig': proof['x-mesh-sig'], 'x-mesh-hub': PUBLIC })) res.setHeader(k, v);
       return send(200, roster());
     }
     if (p[0] === 'rooms' && p[2]) {
@@ -66,16 +68,18 @@ createServer(async (req, res) => {
         if (envelopes.some((e) => e?.origin !== caller)) return send(403, { error: 'a machine sends only its own messages' });
         const r = await serial(() => {
           if (!allowed(caller, room)) return null; // removed while waiting in line
-          let top = Math.max(0, ...Object.values(marks(readEnvelopes(STATE, room)))); // a huge number here would break the numbering of everyone after it
+          const stored = readEnvelopes(STATE, room), acc = now(); let top = Math.max(0, ...Object.values(marks(stored))); // a huge number here would break the numbering of everyone after it
           for (const e of envelopes) {
             if (e.hops !== 0 || JSON.stringify(e).length > MAX_ENVELOPE_BYTES - 100 || typeof e.timestamp !== 'string' || !(Date.parse(e.timestamp) > 0) || !/^[\w:.-]{8,100}$/.test(e.envelopeId) || !e.payload || typeof e.payload !== 'object' || (e.payload.text !== undefined && typeof e.payload.text !== 'string') || ['id', 're', 'src', 'from', 'kind'].some((k) => e.payload[k] !== undefined && !(typeof e.payload[k] === 'string' && e.payload[k].length <= 100))) throw refuse('bad message');
             if (!Number.isSafeInteger(e.seq) || e.seq < 0 || e.seq > top + 10000) throw refuse('bad message number'); top = Math.max(top, e.seq);
           }
-          return mergeEnvelopes(STATE, room, envelopes, '', { peerNodeId: '', pinned: new Map(readPeers(STATE).map((x) => [x.nodeId, x.publicKey])) });
+          // A stored no counts for ever (see items), so one from a machine that may not decide now is not stored at all.
+          const targets = new Map([...envelopes, ...stored].map((e) => [e.envelopeId, e])), good = envelopes.filter((e) => mayReject(acc, e, targets.get(e.payload.re)));
+          return mergeEnvelopes(STATE, room, good, '', { peerNodeId: '', pinned: new Map(readPeers(STATE).map((x) => [x.nodeId, x.publicKey])) });
         });
         if (!r) return send(403, { error: 'no access to this project' });
         if (r.merged) for (const w of [...waiters]) w();
-        const { merged, skippedDuplicate, skippedUnverified, skippedForeignOrigin } = r;
+        const { merged, skippedDuplicate, skippedForeignOrigin } = r, skippedUnverified = envelopes.length - merged - skippedDuplicate - skippedForeignOrigin;
         return send(200, { merged, skippedDuplicate, skippedUnverified, skippedForeignOrigin });
       }
       if (req.method === 'GET' && p[2] === 'marks') return send(200, marks(readEnvelopes(STATE, room)));

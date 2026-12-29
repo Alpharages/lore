@@ -6,7 +6,7 @@ import { projectOf, items, isMember, mayApprove, verdictApplies, checkRequest, c
 
 const HOURS = 12, SHOWN = 300, NAME = /^project-(.+)-[0-9a-f]{8}$/, own = (p) => clean(projectOf(p.room) || 'unknown');
 const multi = (s) => (typeof s === 'string' ? s : '').split('\n').map(clean).join('\n');
-export function makeUi({ state, company, server, readPeers, readEnvelopes, online, access }) {
+export function makeUi({ state, company, server, readPeers, readEnvelopes, online, access, address }) {
   const sessions = new Map(), used = new Map(), html = readFileSync(new URL('./ui.html', import.meta.url), 'utf8');
   const rooms = () => readdirSync(`${state}/`).map((f) => f.match(/^room-(.+)\.jsonl$/)?.[1]).filter(Boolean);
   const roomName = (r) => (r === company ? 'company' : r.match(NAME)?.[1] || r);
@@ -21,7 +21,7 @@ export function makeUi({ state, company, server, readPeers, readEnvelopes, onlin
     if (u.pathname === '/ui/login') {
       const q = (k) => u.searchParams.get(k) || '', node = q('node'), sig = q('sig');
       for (const [k, t] of used) if (t < now) used.delete(k);
-      const ok = checkRequest(peers.find((p) => p.nodeId === node)?.publicKey, { 'x-mesh-time': q('time'), 'x-mesh-sig': sig }, 'GET', '/ui/login');
+      const ok = checkRequest(peers.find((p) => p.nodeId === node)?.publicKey, { 'x-mesh-time': q('time'), 'x-mesh-sig': sig }, 'GET', '/ui/login', address);
       if (!ok || used.has(sig) || gone.has(node)) return reply(403, 'This link is no longer valid. Run `mesh web` again.');
       used.set(sig, now + 21 * 60000); // one use; longer than a link can stay valid
       for (const [k, s] of sessions) if (s.until < now) sessions.delete(k);

@@ -54,7 +54,7 @@ This does not stop a hostile program that already runs as that same user: it cou
 ## 4. Projects
 
 Every project is closed until an approver lets a machine in. On each machine that works on it: `~/ruflo-mesh/mesh project <name>`.
-Then an approver runs `mesh allow <machine> <name>` (`mesh deny` removes it, `mesh members` lists).
+That prints a line with the machine's id. The person there gives you that line themselves, because a machine can choose any name. Then an approver runs `mesh allow <id> <name>` (`mesh deny` removes it, `mesh members` lists).
 Decisions and lessons inside a project are approved on the hub, or on an approver machine that is itself in that project.
 
 Agents read a folder only after someone links it with `mesh folder <project> <path>`. They get a copy without secret files, and with values that look like secrets blanked.
@@ -69,7 +69,7 @@ docker compose exec hub mesh remove <machine>
 It is shut out at once: no messages, no projects, no web screen, no approving. The join line is replaced too, so it cannot come back under a new name. Other machines stay connected.
 
 - What the machine already received stays on it. Its earlier messages stay in the history.
-- Lessons and decisions it approved wait for approval again. Machines it had let into a project keep that access; the command lists them so you can check.
+- Lessons and decisions it approved wait for approval again. What it rejected stays rejected. Machines it had let into a project keep that access; the command lists them so you can check.
 - The command also lists the machines that are still connected. Remove any you do not know: a machine that had the old join line could have joined twice.
 - Undo: `mesh restore <machine>`. It then has no projects and cannot approve until you allow that again.
 
@@ -121,7 +121,7 @@ The hub never sends code. Each machine takes Lore from GitHub at one exact commi
 - The join line contains the commit the hub was built from. Check it against [the merged commits](https://github.com/Alpharages/lore/commits/main) before you paste it.
 - `~/ruflo-mesh/mesh update` shows the version of a machine. `mesh update <full commit id>` installs another one; it refuses anything that is not merged into `main`.
 - Update the hub first, then every machine soon after. Machines installed before 29 December 2026 need the new join line pasted once instead of `mesh update`. Identity, projects and messages are kept.
-- After this update every lesson that nobody approved on the hub waits for approval, and approver machines need a key (section 3). Project access they gave before stays; check it with `mesh members`. Until a machine is updated, it still uses lessons nobody approved and accepts approvals made without a passphrase.
+- After this update every lesson that nobody approved on the hub waits for approval, and approver machines need a key (section 3). Project access they gave before stays; check it with `mesh members`. Until a machine is updated, `mesh web` does not work there and it still uses lessons nobody approved and accepts approvals made without a passphrase.
 
 ## Everyday commands (in this folder)
 
@@ -129,10 +129,11 @@ The hub never sends code. Each machine takes Lore from GitHub at one exact commi
 |---|---|
 | See machines | `docker compose exec hub mesh status` |
 | See problems | `docker compose logs --tail 50 hub` |
-| Back up | `docker compose exec hub tar -czf /tmp/backup.tgz -C /data --exclude=./node --exclude=./tooling .` then `docker compose cp hub:/tmp/backup.tgz .` |
+| Back up | `(umask 077; docker compose exec -T hub tar -czf - -C /data --exclude=./node --exclude=./tooling . > ~/lore-hub-$(date +%F-%H%M%S).tgz)` |
 | Update the hub | `git pull`, then `docker compose up -d --build` |
 | Update a machine | On that machine: `~/ruflo-mesh/mesh update <commit>` (see below) |
 | Stop, keep data | `docker compose down` |
 
 `docker compose down -v` deletes all messages, lessons and the hub's identity. Do not use it unless that is what you want.
-The backup contains the hub's private identity and the join password: store it safely.
+The backup contains the hub's private identity, the join password and all messages. Keep it outside any Git folder, encrypted, where only you can read it.
+A restored backup also brings back access you took away after it was made. Right after a restore, run `mesh new-join-line` and repeat every `remove`, `deny` and `approver remove` since then.
