@@ -1,4 +1,4 @@
-// Ruflo mesh hub (ADR-003): relay for signed Ruflo room envelopes. Macs only make OUTBOUND calls to it.
+// Ruflo mesh hub (ADR-003): relay for signed Ruflo room envelopes. Macs only make OUTBOUND calls to it. It never serves code: machines get that from GitHub.
 // Verification/merge is Ruflo's own code; the hub cannot forge a message because it holds no node's private key.
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
@@ -31,20 +31,18 @@ createServer(async (req, res) => {
     const u = new URL(req.url, 'http://hub'), p = u.pathname.split('/').filter(Boolean);
     if (p[0] === 'ui') return ui(req, res, u);
     const auth = (req.headers.authorization || '').replace(/^Bearer /, '');
-    if (!safeEqual(p[0] === 'i' ? p[1] || '' : auth, TOKEN)) return send(401, { error: 'bad token' });
-    if (req.method === 'GET' && p[0] === 'i') return send(200, readFileSync(`${ROOT}install.sh`, 'utf8').replace('__HUB__', PUBLIC).replace('__TOKEN__', TOKEN), 'text/plain');
-    if (req.method === 'GET' && p[0] === 'bundle.tgz') return send(200, readFileSync(`${ROOT}bundle.tgz`), 'application/gzip');
+    if (!safeEqual(auth, TOKEN)) return send(401, { error: 'bad token' });
     if (req.method === 'GET' && p[0] === 'roster') return send(200, roster());
     if (req.method === 'POST' && p[0] === 'join') {
       const raw = await body(req), { nodeId, publicKey, label } = JSON.parse(raw);
       if (createHash('sha256').update(`agentbbs:node:${publicKey}`).digest('hex').slice(0, 16) !== nodeId) return send(400, { error: 'nodeId does not match publicKey' });
-      if (!checkRequest(publicKey, req.headers, 'POST', req.url, raw)) return send(403, { error: 'not signed by this machine: run `mesh update` there, or correct its clock' });
+      if (!checkRequest(publicKey, req.headers, 'POST', req.url, raw)) return send(403, { error: 'not signed by this machine: update Lore there, or correct its clock' });
       addPeer(STATE, { nodeId, publicKey, url: PUBLIC, label: String(label || 'mac').toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 30) });
       return send(200, roster());
     }
     if (p[0] === 'rooms' && p[2]) {
       const room = validateRoomId(p[1]), raw = req.method === 'POST' ? await body(req) : '', caller = String(req.headers['x-mesh-node'] || '');
-      if (!checkRequest(readPeers(STATE).find((x) => x.nodeId === caller)?.publicKey, req.headers, req.method, req.url, raw)) return send(403, { error: 'not signed by a joined machine: run `mesh update` there, or correct its clock' });
+      if (!checkRequest(readPeers(STATE).find((x) => x.nodeId === caller)?.publicKey, req.headers, req.method, req.url, raw)) return send(403, { error: 'not signed by a joined machine: update Lore there, or correct its clock' });
       if (!allowed(caller, room)) return send(403, { error: 'no access to this project' });
       if (req.method === 'POST' && p[2] === 'push') {
         const { envelopes } = JSON.parse(raw);

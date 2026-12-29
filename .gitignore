@@ -1,5 +1,4 @@
 # made by mesh/make-hub-file.sh
-bundle.tgz
 mesh/ruflo-hub-setup.sh
 # this machine only, never commit
 .env
