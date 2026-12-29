@@ -124,8 +124,9 @@ test('a message is numbered after every other one, also when many low numbers fo
 });
 test('messages written at the same moment, also by other processes, get different numbers', async () => {
   const mod = join(ROOT, 'control/publish.mjs'), dir = join(ROOT, 'eve'), room = 'project-race-00000000', { publish } = await import(mod);
-  const code = `const { publish } = await import(${JSON.stringify(mod)}); await Promise.all(Array.from({ length: 10 }, () => publish(${JSON.stringify(dir)}, '${room}', { kind: 'question' })));`;
-  const others = [1, 2, 3].map(() => new Promise((ok) => spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: 'inherit' }).on('exit', ok)));
+  const worker = join(ROOT, 'publish-race-worker.mjs');
+  writeFileSync(worker, "const [mod, dir, room] = process.argv.slice(2);\nconst { publish } = await import(mod);\nawait Promise.all(Array.from({ length: 10 }, () => publish(dir, room, { kind: 'question' })));\n");
+  const others = [1, 2, 3].map(() => new Promise((ok) => spawn(process.execPath, [worker, mod, dir, room], { stdio: 'inherit' }).on('exit', ok)));
   await Promise.all(Array.from({ length: 10 }, () => publish(dir, room, { kind: 'question' }))); assert.deepEqual(await Promise.all(others), [0, 0, 0]);
   const seqs = readFileSync(join(dir, `room-${room}.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l).seq); assert.equal(seqs.length, 40); assert.equal(new Set(seqs).size, 40);
 });
