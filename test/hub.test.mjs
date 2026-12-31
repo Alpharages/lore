@@ -2,7 +2,7 @@
 // Needs the pinned Ruflo tooling: TOOLING=/path/to/tooling (default: ~/ruflo-mesh/tooling).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { chmodSync, cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -44,6 +44,16 @@ before(async () => {
   assert.equal((await push('ali', ROOM, { kind: 'question', id: 'Q-1', text: 'SECRET <script>' })).status, 200);
 });
 after(() => { hub?.kill(); rmSync(ROOT, { recursive: true, force: true }); });
+
+test('the CLI fingerprints a local candidate through the hub membership check', async () => {
+  const { publish } = await import(join(ROOT, 'control/publish.mjs'));
+  writeFileSync(join(ROOT, 'mesh.json'), JSON.stringify({ hub: H, rooms: { company: COMPANY, shop: ROOM } }));
+  writeFileSync(join(ROOT, 'inbox-state.json'), JSON.stringify({ server: id.server.nodeId }));
+  const text = 'Check existing paths first.', ref = 'L-1234abcd';
+  await publish(join(ROOT, 'project/.agentbbs'), ROOM, { kind: 'lesson', id: ref, text });
+  const out = execFileSync(process.execPath, [join(ROOT, 'control/cli.mjs'), 'lesson-ref', 'shop', ref], { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(out), { format: 'lore.candidate.v1', project: 'shop', id: ref, sha256: digest(text) });
+});
 
 test('a machine that was let in can read', async () => { const r = await call(POLL, { as: 'ali' }); assert.equal(r.status, 200); assert.match(r.text, /SECRET/); });
 test('a wrong join password opens nothing', async () => assert.equal((await call('/roster', { headers: { authorization: 'Bearer no' } })).status, 401));

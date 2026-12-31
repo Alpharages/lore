@@ -5,6 +5,7 @@
 # mesh ask <company|project> <question>    every machine in that room answers
 # mesh propose <company|project> <text>    a decision: agents comment, a human approves
 # mesh lesson <company|project> <text>     share a lesson (a person approves it first)
+# mesh lesson-ref <project> <L-xxxxxxxx>   fingerprint one locally pending lesson (JSON)
 # mesh pending                             what is waiting for a human
 # mesh approve|reject <id> [project]       decide (approver machines only); revoke = reject something already approved
 # mesh allow|deny <machine> <project>      who may use a project (approvers only)
@@ -31,7 +32,7 @@ update) # code comes from GitHub at a commit a person chose, never from the hub
   git -C "$R/src" merge-base --is-ancestor "$2" origin/main 2>/dev/null || { echo "FAILED: $2 is not a merged commit of $REPO. Nothing changed." >&2; exit 1; }
   git -C "$R/src" checkout -qf --detach "$2" || exit 1
   RUFLO_MESH_DIR="$R" exec bash "$R/src/mesh/install.sh" "$(node -p "JSON.parse(require('fs').readFileSync('$R/mesh.json','utf8')).hub")" "$(cat "$R/join-token")";;
-status|web|allow|deny|members|project|folder|ask|send|propose|lesson|lessons|pending|approve|reject|revoke|approver|approver-key|remove|restore|recall|log) exec node "$R/control/cli.mjs" "$@";;
+status|web|allow|deny|members|project|folder|ask|send|propose|lesson|lesson-ref|lessons|pending|approve|reject|revoke|approver|approver-key|remove|restore|recall|log) exec node "$R/control/cli.mjs" "$@";;
 new-join-line) [ -s "$R/server-node" ] || { echo "only the server can do this" >&2; exit 1; }
   J=$(umask 077; mktemp "$R/.join-token.XXXXXX") && openssl rand -hex 16 > "$J" && [ "$(wc -c < "$J")" -eq 33 ] && mv -f "$J" "$R/join-token" && exec "$R/mesh" join-line; exit 1;;
 join-line) [ -s "$R/server-node" ] || { echo "only the server has this line" >&2; exit 1; }

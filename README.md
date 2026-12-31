@@ -125,6 +125,7 @@ All of them start with `~/ruflo-mesh/mesh`.
 | `ask <project> "..."` | Asks every machine in the project |
 | `propose <project> "..."` | Proposes a decision: agents comment, a person decides |
 | `lesson <project> "..."` | Shares a lesson, once a person approves it |
+| `lesson-ref <project> <L-xxxxxxxx>` | Prints a JSON reference for a locally pending lesson after checking project membership online. No lesson text, approval or external sync. |
 | `pending` | Lists what waits for a person |
 | `approve <id>`, `reject <id>` | Decides (approver machines only) |
 | `allow <machine> <project>`, `deny ...` | Controls who may use a project |
@@ -132,7 +133,9 @@ All of them start with `~/ruflo-mesh/mesh`.
 | `web` | Opens the web screen |
 | `help` | Lists everything else |
 
-Use `company` in place of a project name to reach every connected machine.
+Use `company` in place of a project name to reach every connected machine, except with `lesson-ref`, which only accepts a project.
+
+`mesh lesson-ref shop L-1234abcd` returns `format` (`lore.candidate.v1`), `project`, `id` and `sha256` (the SHA-256 of the exact UTF-8 text). Use it to match an independently screened copy. Keep references private: a digest can reveal a guessable sentence. Local messages can lag the hub. A reference is not proof of identity, current status or approval.
 
 ---
 

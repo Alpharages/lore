@@ -5,6 +5,7 @@ import { randomBytes, scryptSync, createPublicKey, createCipheriv, createDeciphe
 import { openSync, readSync, writeSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { makeView } from './view.mjs';
+import { lessonRef } from './lesson-ref.mjs';
 import { publish as append } from './publish.mjs';
 import { access, items, isMember, mayApprove, member, approval, digest, step, isProject, roomOf, signRequest, verdictKind, clean } from './shared.mjs';
 import { getNodeIdentity, readPeers, readEnvelopes } from '../tooling/node_modules/@claude-flow/cli/dist/src/mcp-tools/agentbbs-federation.js';
@@ -82,6 +83,11 @@ if (cmd === 'status') {
     while (Date.now() < end && !(last && Date.now() - last > 20000)) { for (const e of rows(a[0])) if (e.payload?.kind === 'answer' && e.payload.id === id && !seen.has(e.envelopeId)) { seen.add(e.envelopeId); last = Date.now(); console.log(`\n[${who(e.origin)}]\n${String(e.payload.text).split('\n').map(clean).join('\n')}`); } await new Promise((r) => setTimeout(r, 500)); }
     if (!seen.size) console.log('no answer yet; look later with: mesh log');
   }
+} else if (cmd === 'lesson-ref') {
+  if (a.length !== 2 || !isProject(a[0]) || room(a[0]) !== roomOf(a[0])) die('usage: mesh lesson-ref <project> <L-xxxxxxxx>');
+  const live = await hubAccess();
+  try { console.log(JSON.stringify(lessonRef(rows(a[0]), live, self, a[0], a[1], acc()))); }
+  catch (err) { die(err.message); }
 } else if (cmd === 'lessons' || cmd === 'pending') {
   const l = list().filter((x) => cmd === 'lessons' || x.state === 'waiting'); for (const x of l) { show(x); if (cmd === 'pending') for (const e of rows(x.n)) if (e.payload?.kind === 'answer' && e.payload.re === x.e.envelopeId) console.log(`      ${who(e.origin)}: ${clean(e.payload.text)}`); }
   if (cmd === 'pending') for (const r of (await hubAccess()).asked.values()) { l.push(r); console.log(`${who(r.node)} (${r.node.slice(0, 6)}) wants to join project ${r.project}   ->  mesh allow ${r.node} ${r.project}`); }
